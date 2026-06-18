@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Interactive UALink UPLI Protocol Layer Simulator — visualize the UPLI interface, channels, signals, credit flow, and transaction lifecycles.">
+    <title>UALink UPLI Layer Simulator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+:root {
+    --bg-primary:#060a14;--bg-secondary:#0c1220;--bg-tertiary:#111827;
+    --bg-card:rgba(15,23,42,0.7);--bg-card-hover:rgba(20,30,55,0.8);
+    --bg-glass:rgba(15,23,42,0.5);--border-subtle:rgba(100,140,200,0.12);
+    --border-accent:rgba(0,212,255,0.25);
+    --text-primary:#e2e8f0;--text-secondary:#94a3b8;--text-muted:#64748b;--text-bright:#f8fafc;
+    --ch-req:#00d4ff;--ch-odata:#00ff88;--ch-rdrsp:#ffaa00;--ch-wrrsp:#ff6644;
+    --status-ok:#00ff88;--credit-full:#00ff88;--credit-mid:#ffaa00;--credit-low:#ff4466;
+    --orig-color:#818cf8;--cmp-color:#f472b6;
+    --radius-sm:6px;--radius-lg:14px;
+    --font-sans:'Inter',-apple-system,sans-serif;
+    --font-mono:'JetBrains Mono','Fira Code',monospace;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{font-size:13px}
+body{font-family:var(--font-sans);background:var(--bg-primary);color:var(--text-primary);line-height:1.5;height:100vh;overflow:hidden;
+    background-image:radial-gradient(ellipse at 20% 0%,rgba(0,212,255,0.04) 0%,transparent 50%),radial-gradient(ellipse at 80% 100%,rgba(0,255,136,0.03) 0%,transparent 50%)}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:rgba(100,140,200,0.2);border-radius:3px}
+
+/* Layout — resizable flex */
+#app{display:flex;flex-direction:column;padding:6px;gap:6px;height:100vh;max-height:100vh}
+.body-row{display:flex;flex:1;gap:0;min-height:0;position:relative}
+.left-col{display:flex;flex-direction:column;gap:6px;min-width:300px;overflow:hidden;flex:1}
+.main-content{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;flex:1}
+.log-panel{min-height:60px;max-height:50vh}
+.sidebar{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-width:220px;width:320px}
+/* Resize handles */
+.resize-h{width:6px;cursor:col-resize;background:transparent;position:relative;flex-shrink:0;z-index:10}
+.resize-h::after{content:'';position:absolute;left:2px;top:0;bottom:0;width:2px;background:var(--border-subtle);border-radius:1px;transition:background 150ms}
+.resize-h:hover::after,.resize-h.dragging::after{background:var(--ch-req);box-shadow:0 0 6px var(--ch-req)}
+.resize-v{height:6px;cursor:row-resize;background:transparent;position:relative;flex-shrink:0;z-index:10}
+.resize-v::after{content:'';position:absolute;top:2px;left:0;right:0;height:2px;background:var(--border-subtle);border-radius:1px;transition:background 150ms}
+.resize-v:hover::after,.resize-v.dragging::after{background:var(--ch-odata);box-shadow:0 0 6px var(--ch-odata)}
+
+/* Header */
+.header{display:flex;align-items:center;justify-content:space-between;padding:5px 14px;background:var(--bg-glass);backdrop-filter:blur(16px);border:1px solid var(--border-subtle);border-radius:var(--radius-lg)}
+.header-brand{display:flex;align-items:center;gap:8px}
+.header-brand .logo{width:28px;height:28px;background:linear-gradient(135deg,var(--ch-req),var(--ch-odata));border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:var(--bg-primary)}
+.header-brand h1{font-size:0.9rem;font-weight:600;color:var(--text-bright)}
+.header-brand h1 span{color:var(--ch-req);font-weight:700}
+.header-brand .subtitle{font-size:0.6rem;color:var(--text-muted);margin-top:-2px}
+.sim-controls{display:flex;align-items:center;gap:5px}
+.cycle-display{font-family:var(--font-mono);font-size:0.75rem;color:var(--ch-req);background:rgba(0,212,255,0.08);padding:3px 10px;border-radius:var(--radius-sm);border:1px solid rgba(0,212,255,0.2);min-width:85px;text-align:center}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:4px 9px;border:1px solid var(--border-subtle);border-radius:var(--radius-sm);background:var(--bg-card);color:var(--text-primary);font-family:var(--font-sans);font-size:0.7rem;font-weight:500;cursor:pointer;transition:all 150ms;white-space:nowrap}
+.btn:hover{background:var(--bg-card-hover);border-color:var(--border-accent)}.btn:active{transform:scale(0.97)}
+.btn-primary{background:linear-gradient(135deg,rgba(0,212,255,0.12),rgba(0,255,136,0.08));border-color:rgba(0,212,255,0.3);color:var(--ch-req)}
+.btn-icon{width:26px;height:26px;padding:0;font-size:0.9rem}
+.btn-icon.active{background:rgba(0,212,255,0.12);border-color:var(--ch-req);color:var(--ch-req)}
+.speed-control{display:flex;align-items:center;gap:3px;font-size:0.6rem;color:var(--text-muted)}
+.speed-control input[type="range"]{width:55px;height:3px;-webkit-appearance:none;appearance:none;background:var(--border-subtle);border-radius:2px;outline:none}
+.speed-control input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;background:var(--ch-req);border-radius:50%;cursor:pointer}
+
+/* Panel */
+.panel{background:var(--bg-glass);backdrop-filter:blur(12px);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);overflow:hidden}
+.panel-header{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;border-bottom:1px solid var(--border-subtle);background:rgba(0,0,0,0.15)}
+.panel-header h2{font-size:0.72rem;font-weight:600;color:var(--text-bright);display:flex;align-items:center;gap:5px}
+.panel-header h2 .dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.panel-header .sub{font-size:0.52rem;color:var(--text-muted)}.panel-body{padding:6px 10px}
+
+/* UPLI Block Diagram */
+.upli-diagram-panel{flex:0 0 auto}
+#upli-diagram{width:100%;height:340px;display:block}
+
+/* Channel Bus View */
+.channels-panel{flex:1 1 auto;min-height:0;overflow-y:auto}
+.ch-bus{padding:6px 0;border-bottom:1px solid var(--border-subtle)}
+.ch-bus:last-child{border-bottom:none}
+.ch-bus-header{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.ch-bus-header .ch-dot{width:6px;height:6px;border-radius:50%;transition:box-shadow 200ms}
+.ch-bus-header .ch-dot.active{box-shadow:0 0 8px currentColor}
+.ch-bus-header .ch-name{font-size:0.7rem;font-weight:600}
+.ch-bus-header .ch-dir{font-size:0.5rem;color:var(--text-muted);font-family:var(--font-mono)}
+.ch-bus-header .ch-arrow{font-size:0.6rem;opacity:0.6}
+.ch-bus-signals{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:3px}
+.ch-bus-credits{display:flex;align-items:center;gap:6px;margin-top:2px}
+.sig{display:inline-flex;align-items:center;gap:2px;padding:1px 4px;border-radius:3px;font-family:var(--font-mono);font-size:0.52rem;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.04);transition:all 150ms}
+.sig .sn{color:var(--text-muted);font-size:0.48rem}.sig .sv{font-weight:600;color:var(--text-secondary)}
+.sig.on{background:rgba(0,212,255,0.06);border-color:rgba(0,212,255,0.15)}
+.sig.on .sv{color:var(--text-bright)}
+.cr-bar{display:flex;align-items:center;gap:4px;font-size:0.5rem}
+.cr-bar .cr-track{width:55px;height:4px;background:rgba(255,255,255,0.05);border-radius:2px;overflow:hidden}
+.cr-bar .cr-fill{height:100%;border-radius:2px;transition:width 200ms,background 200ms}
+.cr-bar .cr-val{font-family:var(--font-mono);font-size:0.6rem;font-weight:600}
+.cr-bar .cr-detail{font-size:0.45rem;color:var(--text-muted);font-family:var(--font-mono)}
+
+/* Sidebar */
+.form-group{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
+.form-group label{font-size:0.58rem;font-weight:500;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em}
+.form-group select,.form-group input{padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-primary);font-family:var(--font-mono);font-size:0.7rem;outline:none}
+.form-group select:focus,.form-group input:focus{border-color:var(--ch-req)}.form-group select option{background:var(--bg-tertiary)}
+.row2{display:flex;gap:4px}.row2>.form-group{flex:1}
+.preset-btn{display:flex;flex-direction:column;align-items:flex-start;padding:4px 6px;text-align:left;width:100%;background:rgba(0,0,0,0.2);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);cursor:pointer;color:var(--text-primary);margin-bottom:2px;transition:all 150ms}
+.preset-btn:hover{background:rgba(0,212,255,0.05);border-color:var(--border-accent)}
+.preset-btn .preset-name{font-size:0.68rem;font-weight:600}.preset-btn .preset-desc{font-size:0.5rem;color:var(--text-muted)}
+
+/* TX Cards */
+.tx-card{background:rgba(0,0,0,0.2);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:5px 7px;margin-bottom:3px;font-size:0.62rem;transition:border-color 200ms}
+.tx-card.tx-active{border-color:rgba(0,212,255,0.3)}.tx-card.tx-complete{border-color:rgba(0,255,136,0.2);opacity:0.7}
+.tx-card-head{display:flex;align-items:center;gap:5px;margin-bottom:2px}
+.tx-card-head .tx-tag{font-family:var(--font-mono);font-weight:700;font-size:0.7rem;min-width:24px}
+.tx-card-head .tx-state-badge{margin-left:auto;font-size:0.48rem;padding:1px 4px;border-radius:3px;font-family:var(--font-mono);font-weight:600}
+.tx-detail-row{display:flex;gap:6px;font-size:0.52rem;color:var(--text-muted);font-family:var(--font-mono)}
+.tx-timeline{display:flex;gap:1px;margin-top:2px;height:3px;border-radius:2px;overflow:hidden}
+.tx-timeline-seg{height:100%;min-width:3px;border-radius:1px}
+.empty-state{display:flex;flex-direction:column;align-items:center;padding:12px;color:var(--text-muted);text-align:center;font-size:0.65rem}
+
+/* Log */
+.log-panel{max-height:220px}
+.log-panel .panel-body{padding:0;overflow-y:auto;max-height:180px}
+.log-table{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:0.55rem}
+.log-table th{position:sticky;top:0;z-index:2;background:var(--bg-tertiary);padding:2px 5px;text-align:left;font-weight:600;color:var(--text-muted);text-transform:uppercase;font-size:0.48rem;border-bottom:1px solid var(--border-subtle)}
+.log-table td{padding:2px 5px;border-bottom:1px solid rgba(255,255,255,0.02);color:var(--text-secondary);white-space:nowrap}
+.log-table tr:hover td{background:rgba(0,212,255,0.03)}
+.log-table tr.log-beat td{background:rgba(0,212,255,0.04)}
+.log-cycle{color:var(--text-muted);font-weight:600}
+.log-detail{font-size:0.48rem;color:var(--text-muted);padding-left:4px;font-style:italic}
+.ch-req-c{color:var(--ch-req)!important}.ch-odata-c{color:var(--ch-odata)!important}
+.ch-rdrsp-c{color:var(--ch-rdrsp)!important}.ch-wrrsp-c{color:var(--ch-wrrsp)!important}
+.ch-credit-c{color:#66bbff!important}.ch-sys-c{color:var(--text-muted)!important}
+.log-filters{display:flex;gap:2px;flex-wrap:wrap}
+.log-filter-btn{font-size:0.48rem;padding:1px 4px;border-radius:3px;border:1px solid var(--border-subtle);background:transparent;color:var(--text-muted);cursor:pointer;font-family:var(--font-mono);transition:all 100ms}
+.log-filter-btn.active{background:rgba(0,212,255,0.1);border-color:rgba(0,212,255,0.3);color:var(--text-primary)}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}.fade-in{animation:fadeIn 0.12s ease forwards}
+@keyframes pulse-glow{0%,100%{opacity:0.4}50%{opacity:1}}.pulse-glow{animation:pulse-glow 1.2s ease infinite}
+    </style>
+</head>
+<body>
+<div id="app">
+    <header class="header">
+        <div class="header-brand">
+            <div class="logo">UA</div>
+            <div><h1>UALink <span>UPLI</span> Layer Simulator</h1><div class="subtitle">Protocol Level Interface — Channels, Signals & Credit Flow</div></div>
+        </div>
+        <div class="sim-controls">
+            <div class="cycle-display" id="cycle-display">Cycle: 0</div>
+            <button class="btn btn-icon" id="btn-reset" title="Reset">&#x27F2;</button>
+            <button class="btn btn-icon btn-primary" id="btn-step" title="Step 1 cycle">&#x23ED;</button>
+            <button class="btn btn-icon btn-primary" id="btn-play" title="Play/Pause">&#x25B6;</button>
+            <div class="speed-control"><span>Speed</span><input type="range" id="speed-slider" min="0.5" max="15" step="0.5" value="3"><span id="speed-label">3.0x</span></div>
+        </div>
+    </header>
+
+    <div class="body-row">
+        <div class="left-col">
+            <main class="main-content">
+                <section class="panel upli-diagram-panel">
+                    <div class="panel-header">
+                        <h2><span class="dot" style="background:var(--ch-req)"></span>UPLI Interface Block Diagram</h2>
+                        <span class="sub">Originator &#x2194; 4 Channels &#x2194; Completer</span>
+                    </div>
+                    <div class="panel-body" style="padding:2px"><div id="upli-diagram"></div></div>
+                </section>
+
+                <section class="panel channels-panel">
+                    <div class="panel-header">
+                        <h2><span class="dot" style="background:var(--ch-odata)"></span>Channel Signal Buses</h2>
+                        <span class="sub">Live per-cycle signals + credits</span>
+                    </div>
+                    <div class="panel-body" id="channels-body"></div>
+                </section>
+            </main>
+
+            <div class="resize-v" id="resize-v"></div>
+
+            <section class="panel log-panel">
+                <div class="panel-header">
+                    <h2><span class="dot" style="background:var(--ch-req)"></span>UPLI Event Log</h2>
+                    <div class="log-filters" id="log-filters">
+                        <button class="log-filter-btn active" data-ch="all">ALL</button>
+                        <button class="log-filter-btn active" data-ch="req" style="color:var(--ch-req)">REQ</button>
+                        <button class="log-filter-btn active" data-ch="odata" style="color:var(--ch-odata)">ODATA</button>
+                        <button class="log-filter-btn active" data-ch="rdrsp" style="color:var(--ch-rdrsp)">RDRSP</button>
+                        <button class="log-filter-btn active" data-ch="wrrsp" style="color:var(--ch-wrrsp)">WRRSP</button>
+                        <button class="log-filter-btn active" data-ch="credit">CREDIT</button>
+                        <button class="log-filter-btn active" data-ch="internal">INTERNAL</button>
+                    </div>
+                </div>
+                <div class="panel-body"><table class="log-table"><thead><tr><th style="width:35px">Cyc</th><th style="width:48px">Source</th><th>Event</th></tr></thead><tbody id="log-body"></tbody></table></div>
+            </section>
+        </div>
+
+        <div class="resize-h" id="resize-h"></div>
+
+        <aside class="sidebar">
+            <section class="panel">
+                <div class="panel-header"><h2><span class="dot" style="background:var(--ch-odata)"></span>Transaction Builder</h2></div>
+                <div class="panel-body">
+                    <div class="form-group"><label>Command</label><select id="tx-command"></select></div>
+                    <div class="row2"><div class="form-group"><label>Source AccID</label><select id="tx-src"></select></div><div class="form-group"><label>Dest AccID</label><select id="tx-dst"></select></div></div>
+                    <div class="row2"><div class="form-group"><label>Address (hex)</label><input type="text" id="tx-addr" value="0100"></div><div class="form-group"><label>Length (DW)</label><input type="number" id="tx-len" value="16" min="1" max="64"></div></div>
+                    <div class="form-group"><label>Data Pattern (hex)</label><input type="text" id="tx-data" value="AB"></div>
+                    <button class="btn btn-primary" id="btn-send" style="width:100%;margin-top:3px">&#x26A1; Submit to Originator</button>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-header"><h2><span class="dot" style="background:var(--ch-rdrsp)"></span>Scenario Presets</h2></div>
+                <div class="panel-body" id="presets-container"></div>
+            </section>
+            <section class="panel" style="flex:1;min-height:0;overflow-y:auto">
+                <div class="panel-header"><h2><span class="dot" style="background:var(--ch-wrrsp)"></span>Transactions</h2><span class="sub" id="tx-summary"></span></div>
+                <div class="panel-body" id="active-tx-list"><div class="empty-state"><p>No transactions</p></div></div>
+            </section>
+        </aside>
+    </div>
+</div>
+
+<script>
+// ============================================================================
+// UALink UPLI Layer Simulator — UPLI-Centric Edition
+// Focuses purely on the UPLI interface: Originator ↔ Channels ↔ Completer
+// ============================================================================
+
+const COMMANDS = {
+    READ:       {code:0x03,name:'Read',      mnem:'RD',  hasOrig:false,rspCh:'rdrsp',color:'#00d4ff',cmdBits:'000011'},
+    WRITE:      {code:0x28,name:'Write',     mnem:'WR',  hasOrig:true, rspCh:'wrrsp',color:'#00ff88',cmdBits:'101000'},
+    WRITE_FULL: {code:0x29,name:'WriteFull', mnem:'WRF', hasOrig:true, rspCh:'wrrsp',color:'#00cc6a',cmdBits:'101001'},
+    ATOMIC_R:   {code:0x30,name:'AtomicR',   mnem:'ATR', hasOrig:true, rspCh:'rdrsp',color:'#ffaa00',cmdBits:'110000'},
+    ATOMIC_NR:  {code:0x32,name:'AtomicNR',  mnem:'ATNR',hasOrig:true, rspCh:'wrrsp',color:'#ff8800',cmdBits:'110010'},
+};
+
+const CFG = {
+    creditsPerCh:8, poolCredits:4, vcCredits:4,
+    propDelay:1,        // 1-cycle channel propagation (UPLI-to-UPLI)
+    completerLat:4,     // completer processing latency
+    maxTags:2048, maxAddr:0xFFFF, maxBeats:4, bytesPerBeat:64, maxTxBytes:256, alignBoundary:256,
+};
+
+const TX_STATES = {
+    IDLE:'IDLE', WAIT_CREDIT:'WAIT_CREDIT',
+    REQ_SEND:'REQ_SEND', ODATA_SEND:'ODATA_SEND',
+    TRANSIT_FWD:'TRANSIT_FWD',
+    PROCESSING:'PROCESSING',
+    RSP_SEND:'RSP_SEND', RSP_DATA:'RSP_DATA',
+    TRANSIT_RSP:'TRANSIT_RSP',
+    COMPLETE:'COMPLETE',
+};
+const S = TX_STATES;
+
+const STATE_COLORS = {
+    IDLE:'#64748b',WAIT_CREDIT:'#ff4466',REQ_SEND:'#00d4ff',ODATA_SEND:'#00ff88',
+    TRANSIT_FWD:'#8b5cf6',PROCESSING:'#f59e0b',
+    RSP_SEND:'#ffaa00',RSP_DATA:'#ffaa00',TRANSIT_RSP:'#c084fc',COMPLETE:'#00ff88',
+};
+
+const PRESETS = [
+    {name:'64B Read',desc:'Single-beat read — simplest UPLI transaction',tx:{command:'READ',src:0,dst:1,addr:0x100,lenDW:16}},
+    {name:'256B Read (4 beats)',desc:'Multi-beat RdRsp — 4 data beats returned',tx:{command:'READ',src:0,dst:1,addr:0x200,lenDW:64}},
+    {name:'64B Write',desc:'REQ + ODATA paired — single data beat',tx:{command:'WRITE',src:0,dst:1,addr:0x300,lenDW:16,data:0xAB}},
+    {name:'256B WriteFull',desc:'4 sequential ODATA beats — all byte enables',tx:{command:'WRITE_FULL',src:0,dst:1,addr:0x400,lenDW:64,data:0xCD}},
+    {name:'AtomicR (Fetch-Add)',desc:'RMW — uses ODATA + returns via RdRsp',tx:{command:'ATOMIC_R',src:0,dst:1,addr:0x500,lenDW:2,data:0x01}},
+    {name:'Write→Read (Ordering)',desc:'Write then Read same address',txs:[
+        {command:'WRITE',src:0,dst:1,addr:0x800,lenDW:16,data:0xEF},
+        {command:'READ', src:0,dst:1,addr:0x800,lenDW:16},
+    ]},
+    {name:'Back-to-back Reads',desc:'Pipelined reads — credit pipelining',txs:[
+        {command:'READ',src:0,dst:1,addr:0x600,lenDW:16},
+        {command:'READ',src:0,dst:1,addr:0x700,lenDW:16},
+    ]},
+];
+
+// Helpers
+function hex(v,w=4){return '0x'+v.toString(16).toUpperCase().padStart(w,'0')}
+function hexByte(v){return v.toString(16).padStart(2,'0')}
+function dataHex(d,n=6){if(d instanceof Uint8Array)return Array.from(d.slice(0,n)).map(hexByte).join(' ')+(d.length>n?'...':'');return typeof d==='number'?'0x'+hexByte(d):'--'}
+function bin(v,w){return v.toString(2).padStart(w,'0')}
+
+// ---- Memory ----
+class SimMemory{
+    constructor(){this.data=new Uint8Array(CFG.maxAddr+1);for(let i=0;i<this.data.length;i++)this.data[i]=i&0xFF}
+    read(a,l){const r=new Uint8Array(l);for(let i=0;i<l;i++)r[i]=this.data[(a+i)&CFG.maxAddr];return r}
+    write(a,d){for(let i=0;i<d.length;i++)this.data[(a+i)&CFG.maxAddr]=d[i]}
+}
+
+// ---- Credit Manager ----
+class CreditManager{
+    constructor(){this.vc=0;this.pool=0;this.total=CFG.creditsPerCh;this.initDone=false;this.pending=[];this.consumed=0;this.returned=0}
+    get available(){return this.vc+this.pool}
+    reset(){this.vc=0;this.pool=0;this.initDone=false;this.pending=[];this.consumed=0;this.returned=0}
+    startInit(){this.vc=0;this.pool=0;this.initDone=false}
+    releaseInit(){if(this.initDone)return true;if(this.vc+this.pool<this.total){if(this.pool<CFG.poolCredits)this.pool++;else this.vc++;return false}this.initDone=true;return true}
+    canConsume(){return this.available>0&&this.initDone}
+    consume(){if(this.pool>0){this.pool--;this.consumed++;return{type:'pool'}}if(this.vc>0){this.vc--;this.consumed++;return{type:'vc'}}return null}
+    scheduleReturn(info,delay){this.pending.push({...info,delay})}
+    processReturns(){const ret=[];this.pending=this.pending.filter(c=>{c.delay--;if(c.delay<=0){if(c.type==='pool')this.pool++;else this.vc++;this.returned++;ret.push(c);return false}return true});return ret}
+}
+
+// ---- Transaction ----
+let _txId=0;
+class Transaction{
+    constructor(p){
+        this.id=_txId++;this.cmd=COMMANDS[p.command];this.cmdKey=p.command;
+        this.srcAcc=p.src;this.dstAcc=p.dst;this.addr=p.addr;this.lenDW=p.lenDW;
+        this.dataPattern=p.data||0;this.tag=-1;this.portId=0;this.vc=0;
+        this.lenBytes=this.lenDW*4;
+        this.numBeats=Math.min(Math.ceil(this.lenBytes/CFG.bytesPerBeat),CFG.maxBeats);
+        this.rspNumBeats=this.cmd.rspCh==='rdrsp'?this.numBeats:1;
+        if(this.cmdKey==='ATOMIC_R'||this.cmdKey==='ATOMIC_NR'){this.numBeats=1;this.rspNumBeats=this.cmdKey==='ATOMIC_R'?1:0}
+        this.state=S.IDLE;this.createdCycle=-1;this.completedCycle=-1;
+        this.odataSent=0;this.rspSent=0;this.transitDelay=0;this.processDelay=0;
+        this.rspData=[];this.reqCredit=null;this.odataCredits=[];this.rspCredit=null;
+        this.stateLog=[];this.reqSentCycle=-1;this.rspStartCycle=-1;
+    }
+    setState(s,cycle){this.stateLog.push({from:this.state,to:s,cycle});this.state=s;if(s===S.COMPLETE)this.completedCycle=cycle;if(s===S.TRANSIT_FWD&&this.reqSentCycle<0)this.reqSentCycle=cycle;if(s===S.RSP_SEND&&this.rspStartCycle<0)this.rspStartCycle=cycle}
+    get isComplete(){return this.state===S.COMPLETE}
+    get label(){return`T${this.tag>=0?this.tag:'?'}:${this.cmd.mnem}`}
+    get stateLabel(){return this.state.replace(/_/g,' ')}
+    get latency(){return this.completedCycle>=0?this.completedCycle-this.createdCycle:null}
+}
+
+// ---- Originator State (visible) ----
+class OriginatorState{
+    constructor(){this.tagsInUse=new Set();this.nextTag=0;this.pendingCount=0;this.tdmPhase=0;this.lastAction='Idle'}
+    allocTag(){const t=this.nextTag;this.nextTag=(this.nextTag+1)%CFG.maxTags;this.tagsInUse.add(t);return t}
+    releaseTag(t){this.tagsInUse.delete(t)}
+    reset(){this.tagsInUse.clear();this.nextTag=0;this.pendingCount=0;this.tdmPhase=0;this.lastAction='Idle'}
+}
+
+// ---- Completer State (visible) ----
+class CompleterState{
+    constructor(){this.mem=new SimMemory();this.processing=null;this.lastAction='Idle';this.processedCount=0}
+    reset(){this.mem=new SimMemory();this.processing=null;this.lastAction='Idle';this.processedCount=0}
+}
+
+// ---- Simulator ----
+class Simulator{
+    constructor(){
+        this.cycle=0;this.running=false;this.speed=3;this.intervalId=null;
+        this.channels={};
+        ['req','odata','rdrsp','wrrsp'].forEach(ch=>{this.channels[ch]={credits:new CreditManager(),beat:null,creditSignal:null,name:ch}});
+        this.orig=new OriginatorState();
+        this.cmp=new CompleterState();
+        this.pending=[];this.active=[];this.completed=[];
+        this.log=[];this.creditInitDone=false;this.totalBytes=0;
+        this.onUpdate=null;this.onLog=null;
+    }
+    reset(){
+        this.cycle=0;this.stop();
+        Object.values(this.channels).forEach(ch=>{ch.credits.reset();ch.beat=null;ch.creditSignal=null});
+        this.orig.reset();this.cmp.reset();
+        this.pending=[];this.active=[];this.completed=[];this.log=[];
+        this.creditInitDone=false;this.totalBytes=0;_txId=0;
+        this.startCreditInit();
+    }
+    play(){if(this.running)return;this.running=true;this.intervalId=setInterval(()=>this.step(),1000/this.speed)}
+    pause(){this.running=false;if(this.intervalId){clearInterval(this.intervalId);this.intervalId=null}}
+    stop(){this.pause()}
+    setSpeed(s){this.speed=Math.max(0.5,Math.min(20,s));if(this.running){this.pause();this.play()}}
+
+    startCreditInit(){
+        Object.values(this.channels).forEach(ch=>ch.credits.startInit());
+        this.creditInitDone=false;
+        this._log('internal','UPLI RESET — Completer begins releasing credits to Originator on all 4 channels','');
+    }
+
+    submit(p){
+        const bytes=p.lenDW*4;
+        if(bytes>CFG.maxTxBytes)return'Max 256B per transaction';
+        if(p.src===p.dst)return'Src ≠ Dst required';
+        const s=Math.floor(p.addr/CFG.alignBoundary),e=Math.floor((p.addr+bytes-1)/CFG.alignBoundary);
+        if(s!==e)return'Cannot cross 256B boundary';
+        const tx=new Transaction(p);tx.createdCycle=this.cycle;
+        this.pending.push(tx);this.orig.pendingCount=this.pending.length;
+        const c=COMMANDS[p.command];
+        this._log('internal',
+            `ORIGINATOR: Queued ${c.name}(${hex(c.code,2)}) Addr=${hex(p.addr)} Len=${p.lenDW}DW(${bytes}B) Beats=${tx.numBeats}`,
+            `Needs: 1 REQ credit${c.hasOrig?` + ${tx.numBeats} ODATA credit${tx.numBeats>1?'s':''}`:''}. Response on ${c.rspCh==='rdrsp'?'RdRsp':'WrRsp'} channel.`);
+        return null;
+    }
+
+    step(){
+        this.cycle++;
+        // Clear per-cycle state
+        Object.values(this.channels).forEach(ch=>{ch.beat=null;ch.creditSignal=null});
+        this.orig.tdmPhase=(this.orig.tdmPhase+1)%4; // TDM cycles through ports
+        if(!this.creditInitDone){this._doInit();this.onUpdate?.(this);return}
+        this._doReturns();this._doIssue();this._doProgress();
+        // Complete
+        const done=this.active.filter(t=>t.isComplete);
+        done.forEach(t=>{
+            this.completed.push(t);this.totalBytes+=t.lenBytes;
+            this.orig.releaseTag(t.tag);
+            const lat=t.latency;
+            this._log('internal',
+                `✅ ${t.label} COMPLETE — Latency: ${lat} cycles | Tag ${t.tag} released back to Originator tag pool`,
+                `Breakdown: Req=${t.reqSentCycle-t.createdCycle}cyc → Prop=${CFG.propDelay}cyc → Process=${CFG.completerLat}cyc → Rsp → Prop=${CFG.propDelay}cyc`);
+            this.orig.lastAction=`Completed ${t.label}`;
+        });
+        this.active=this.active.filter(t=>!t.isComplete);
+        this.orig.pendingCount=this.pending.length;
+        this.onUpdate?.(this);
+    }
+
+    _doInit(){
+        let allDone=true;
+        Object.entries(this.channels).forEach(([k,ch])=>{
+            if(!ch.credits.initDone){
+                const d=ch.credits.releaseInit();
+                if(!d)allDone=false;
+                else{
+                    ch.creditSignal={type:'initDone',ch:k};
+                    this._log('credit',
+                        `${k.toUpperCase()} ← CreditInitDone asserted | VC:${ch.credits.vc} Pool:${ch.credits.pool} Total:${ch.credits.available}`,
+                        `Completer→Originator: ${k} channel ready. Originator may now send beats on this channel.`);
+                }
+            }
+        });
+        if(allDone&&!this.creditInitDone){
+            this.creditInitDone=true;
+            this._log('internal','ALL *CreditInitDone[0] ASSERTED — UPLI interface fully initialized. Originator may issue transactions.',
+                `Per channel: VC=${CFG.vcCredits} Pool=${CFG.poolCredits} Total=${CFG.creditsPerCh}`);
+            this.orig.lastAction='Ready';this.cmp.lastAction='Ready';
+        }
+    }
+
+    _doReturns(){
+        Object.entries(this.channels).forEach(([k,ch])=>{
+            const rets=ch.credits.processReturns();
+            if(rets.length){
+                ch.creditSignal={type:'return',ch:k,credits:rets};
+                rets.forEach(c=>{
+                    this._log('credit',
+                        `${k.toUpperCase()} ← *CreditVld=1 *CreditPool=${c.type==='pool'?1:0} | ${c.type.toUpperCase()} credit returned | Avail: ${ch.credits.available}/${ch.credits.total}`,
+                        `VC:${ch.credits.vc} Pool:${ch.credits.pool} | Lifetime: consumed=${ch.credits.consumed} returned=${ch.credits.returned}`);
+                });
+            }
+        });
+    }
+
+    _doIssue(){
+        if(!this.pending.length)return;
+        const tx=this.pending[0],rc=this.channels.req.credits;
+        if(!rc.canConsume()){
+            if(tx.state!==S.WAIT_CREDIT){tx.setState(S.WAIT_CREDIT,this.cycle);
+                this._log('internal',`ORIGINATOR: ${tx.label} STALLED — ReqCredit=${rc.available}/${rc.total}, need ≥1`,'Backpressure: waiting for *CreditVld on REQ channel');
+                this.orig.lastAction='Stalled (no REQ credit)'}
+            return;
+        }
+        if(tx.cmd.hasOrig&&this.channels.odata.credits.available<tx.numBeats){
+            if(tx.state!==S.WAIT_CREDIT){tx.setState(S.WAIT_CREDIT,this.cycle);
+                this._log('internal',`ORIGINATOR: ${tx.label} STALLED — need ${tx.numBeats} ODATA credits, have ${this.channels.odata.credits.available}`,'');
+                this.orig.lastAction='Stalled (no ODATA credit)'}
+            return;
+        }
+        // Allocate tag
+        tx.tag=this.orig.allocTag();
+        // Consume REQ credit
+        tx.reqCredit=rc.consume();
+        // Drive REQ channel signals
+        this.channels.req.beat={
+            ReqVld:1, ReqCmd:tx.cmd.cmdBits, ReqCmdName:tx.cmd.name, ReqCmdCode:hex(tx.cmd.code,2),
+            ReqTag:tx.tag, ReqAddr:tx.addr, ReqLen:tx.lenDW-1,
+            ReqNumBeats:tx.cmd.hasOrig?tx.numBeats-1:0,
+            ReqSrcPhysAccID:tx.srcAcc, ReqDstPhysAccID:tx.dstAcc,
+            ReqPortID:tx.portId, ReqVC:tx.vc, ReqPool:tx.reqCredit.type==='pool'?1:0,
+            color:tx.cmd.color, _tx:tx
+        };
+        this.orig.lastAction=`Driving REQ: ${tx.cmd.name} T${tx.tag}`;
+        this._log('req',
+            `▶ ReqVld=1 | Cmd=${tx.cmd.name}(${bin(tx.cmd.code,6)}) Tag=${tx.tag} Addr=${hex(tx.addr)} Len=${tx.lenDW}DW NumBeats=${tx.numBeats}`,
+            `ReqSrcPhysAccID=${tx.srcAcc} ReqDstPhysAccID=${tx.dstAcc} ReqVC=${tx.vc} ReqPool=${tx.reqCredit.type==='pool'?1:0} | REQ credits: ${rc.available}/${rc.total}`);
+
+        // Drive ODATA channel if write-class
+        if(tx.cmd.hasOrig){
+            const oc=this.channels.odata.credits;
+            tx.odataCredits.push(oc.consume());
+            const dataBuf=new Uint8Array(64);dataBuf.fill(tx.dataPattern);
+            this.channels.odata.beat={
+                OrigDataVld:1, OrigData:dataBuf, OrigDataByteEn:'ALL_64',
+                OrigDataOffset:0, OrigDataLast:tx.numBeats===1?1:0,
+                OrigDataPortID:tx.portId, OrigDataVC:tx.vc, OrigDataPool:tx.odataCredits[0].type==='pool'?1:0,
+                color:tx.cmd.color, _tx:tx
+            };
+            this._log('odata',
+                `▶ OrigDataVld=1 | Beat[0/${tx.numBeats-1}]${tx.numBeats===1?' LAST':''} | ByteEn=ALL | Data=[${dataHex(dataBuf,4)}]`,
+                `OrigDataOffset=0 OrigDataLast=${tx.numBeats===1?1:0} OrigDataPool=${tx.odataCredits[0].type==='pool'?1:0} | ODATA credits: ${oc.available}/${oc.total}`);
+            tx.odataSent=1;
+        }
+        this.pending.shift();this.active.push(tx);
+        if(tx.cmd.hasOrig&&tx.numBeats>1){tx.setState(S.ODATA_SEND,this.cycle)}
+        else{tx.setState(S.TRANSIT_FWD,this.cycle);tx.transitDelay=CFG.propDelay;
+            this._log('internal',`${tx.label}: All request signals driven → propagating to Completer (${CFG.propDelay}-cycle channel delay)`,'');}
+    }
+
+    _doProgress(){
+        for(const tx of this.active){
+            switch(tx.state){
+                case S.ODATA_SEND:{
+                    const oc=this.channels.odata.credits;
+                    if(!oc.canConsume())break;
+                    const bi=tx.odataSent;
+                    tx.odataCredits.push(oc.consume());
+                    const dataBuf=new Uint8Array(64);dataBuf.fill(tx.dataPattern+bi);
+                    const isLast=bi===tx.numBeats-1;
+                    this.channels.odata.beat={
+                        OrigDataVld:1,OrigData:dataBuf,OrigDataByteEn:'ALL_64',
+                        OrigDataOffset:bi,OrigDataLast:isLast?1:0,
+                        OrigDataPortID:tx.portId,OrigDataVC:tx.vc,OrigDataPool:tx.odataCredits[bi].type==='pool'?1:0,
+                        color:tx.cmd.color,_tx:tx
+                    };
+                    tx.odataSent++;
+                    this._log('odata',
+                        `▶ OrigDataVld=1 | Beat[${bi}/${tx.numBeats-1}]${isLast?' LAST':''} | Data=[${dataHex(dataBuf,4)}]`,
+                        `OrigDataOffset=${bi} OrigDataLast=${isLast?1:0} | ODATA credits: ${oc.available}/${oc.total}`);
+                    if(tx.odataSent>=tx.numBeats){
+                        tx.setState(S.TRANSIT_FWD,this.cycle);tx.transitDelay=CFG.propDelay;
+                        this._log('internal',`${tx.label}: All ${tx.numBeats} OrigData beats sent → propagating to Completer`,'');}
+                    break;}
+                case S.TRANSIT_FWD:
+                    if(--tx.transitDelay<=0){
+                        tx.setState(S.PROCESSING,this.cycle);tx.processDelay=CFG.completerLat;
+                        this.cmp.processing=tx;
+                        this.cmp.lastAction=`Processing ${tx.label}`;
+                        this._log('internal',`COMPLETER: Received ${tx.label} — processing ${tx.cmd.name} @ ${hex(tx.addr)} (${CFG.completerLat} cycle latency)`,
+                            `Memory ${tx.cmd.hasOrig?'WRITE':'READ'} operation on ${tx.lenBytes}B`);}
+                    break;
+                case S.PROCESSING:
+                    if(--tx.processDelay<=0){
+                        this._execute(tx);
+                        // Schedule credit returns (Completer → Originator)
+                        this.channels.req.credits.scheduleReturn(tx.reqCredit,CFG.propDelay+1);
+                        tx.odataCredits.forEach(c=>this.channels.odata.credits.scheduleReturn(c,CFG.propDelay+1));
+                        tx.setState(S.RSP_SEND,this.cycle);
+                        this.cmp.lastAction=`Sending response for ${tx.label}`;
+                        this._log('internal',`COMPLETER: Processing done — scheduling REQ credit return (${tx.odataCredits.length>0?`+ ${tx.odataCredits.length} ODATA credits`:''}) via *CreditVld after ${CFG.propDelay+1}-cycle delay`,'');
+                    }break;
+                case S.RSP_SEND:case S.RSP_DATA:this._doRsp(tx);break;
+                case S.TRANSIT_RSP:
+                    if(--tx.transitDelay<=0){
+                        this._log('internal',`ORIGINATOR: Received response for ${tx.label} — Tag ${tx.tag} matched, transaction complete`,'');
+                        tx.setState(S.COMPLETE,this.cycle);}
+                    break;
+            }
+        }
+    }
+
+    _execute(tx){
+        const mem=this.cmp.mem;
+        if(tx.cmdKey==='READ'){
+            tx.rspData=[];for(let b=0;b<tx.rspNumBeats;b++)tx.rspData.push(mem.read(tx.addr+b*64,64));
+            this._log('internal',`COMPLETER: Memory READ @ ${hex(tx.addr)}–${hex(tx.addr+tx.lenBytes-1)} → ${tx.rspNumBeats} beat(s)`,
+                `Data[0]: [${dataHex(tx.rspData[0],8)}]`);
+        }else if(tx.cmdKey==='WRITE'||tx.cmdKey==='WRITE_FULL'){
+            for(let b=0;b<tx.numBeats;b++){const d=new Uint8Array(64);d.fill(tx.dataPattern+b);mem.write(tx.addr+b*64,d)}
+            this._log('internal',`COMPLETER: Memory WRITE @ ${hex(tx.addr)} | ${tx.numBeats} beat(s) | Pattern=0x${hexByte(tx.dataPattern)}`,'');
+        }else if(tx.cmdKey==='ATOMIC_R'){
+            const old=mem.read(tx.addr,64);tx.rspData=[old];
+            const d=new Uint8Array(64);d.fill(tx.dataPattern);mem.write(tx.addr,d);
+            this._log('internal',`COMPLETER: ATOMIC RMW @ ${hex(tx.addr)} — Read old=[${dataHex(old,4)}] → Write new=[${dataHex(d,4)}]`,'Returns old value via RdRsp');
+        }else if(tx.cmdKey==='ATOMIC_NR'){
+            const d=new Uint8Array(64);d.fill(tx.dataPattern);mem.write(tx.addr,d);
+            this._log('internal',`COMPLETER: ATOMIC NR @ ${hex(tx.addr)} — Write [${dataHex(d,4)}] (no return data)`,'');
+        }
+        this.cmp.processedCount++;
+    }
+
+    _doRsp(tx){
+        if(tx.cmd.rspCh==='rdrsp'){
+            const cr=this.channels.rdrsp.credits;
+            if(!cr.canConsume()){this._log('internal',`COMPLETER: RdRsp stalled — no credit (${cr.available}/${cr.total})`,'');return}
+            const bi=tx.rspSent;tx.rspCredit=cr.consume();
+            const data=tx.rspData[bi]||new Uint8Array(64);const isLast=bi===tx.rspNumBeats-1;
+            this.channels.rdrsp.beat={
+                RdRspVld:1,RdRspTag:tx.tag,RdRspData:data,RdRspStatus:0, // 0=OKAY
+                RdRspSrcPhysAccID:tx.dstAcc,RdRspDstPhysAccID:tx.srcAcc,
+                RdRspOffset:bi,RdRspNumBeats:tx.rspNumBeats-1,RdRspLast:isLast?1:0,
+                RdRspPortID:tx.portId,RdRspVC:tx.vc,RdRspPool:tx.rspCredit.type==='pool'?1:0,
+                color:'#ffaa00',_tx:tx
+            };
+            tx.rspSent++;cr.scheduleReturn(tx.rspCredit,CFG.propDelay+1);
+            this._log('rdrsp',
+                `◀ RdRspVld=1 | Tag=${tx.tag} Status=OKAY | Beat[${bi}/${tx.rspNumBeats-1}]${isLast?' LAST':''}`,
+                `Data=[${dataHex(data,6)}] | RdRspPool=${tx.rspCredit.type==='pool'?1:0} | RDRSP credits: ${cr.available}/${cr.total}`);
+            if(tx.rspSent>=tx.rspNumBeats){
+                tx.setState(S.TRANSIT_RSP,this.cycle);tx.transitDelay=CFG.propDelay;
+                this._log('internal',`${tx.label}: All ${tx.rspNumBeats} RdRsp beats sent → propagating to Originator`,'');}
+            else tx.setState(S.RSP_DATA,this.cycle);
+        }else{
+            const cr=this.channels.wrrsp.credits;
+            if(!cr.canConsume()){this._log('internal',`COMPLETER: WrRsp stalled — no credit`,'');return}
+            tx.rspCredit=cr.consume();
+            this.channels.wrrsp.beat={
+                WrRspVld:1,WrRspTag:tx.tag,WrRspStatus:0,
+                WrRspSrcPhysAccID:tx.dstAcc,WrRspDstPhysAccID:tx.srcAcc,
+                WrRspPortID:tx.portId,WrRspVC:tx.vc,WrRspPool:tx.rspCredit.type==='pool'?1:0,
+                color:'#ff6644',_tx:tx
+            };
+            cr.scheduleReturn(tx.rspCredit,CFG.propDelay+1);
+            this._log('wrrsp',`◀ WrRspVld=1 | Tag=${tx.tag} Status=OKAY`,'WrRsp credits: '+cr.available+'/'+cr.total);
+            tx.setState(S.TRANSIT_RSP,this.cycle);tx.transitDelay=CFG.propDelay;
+        }
+    }
+
+    _log(ch,msg,detail){const e={cycle:this.cycle,ch,msg,detail:detail||''};this.log.push(e);this.onLog?.(e)}
+}
+
+// ============================================================================
+// RENDERING
+// ============================================================================
+
+// ---- UPLI Block Diagram (SVG) ----
+function renderUPLIDiagram(container,sim){
+    const w=container.clientWidth||800,h=container.clientHeight||340;
+    let svg=`<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%">`;
+    svg+=`<defs>
+        <marker id="ar" viewBox="0 0 8 6" refX="8" refY="3" markerWidth="7" markerHeight="5" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="rgba(0,212,255,0.5)"/></marker>
+        <marker id="al" viewBox="0 0 8 6" refX="0" refY="3" markerWidth="7" markerHeight="5" orient="auto"><path d="M8,0 L0,3 L8,6 Z" fill="rgba(255,170,0,0.5)"/></marker>
+        <marker id="acr" viewBox="0 0 8 6" refX="0" refY="3" markerWidth="6" markerHeight="4" orient="auto"><path d="M8,0 L0,3 L8,6 Z" fill="rgba(100,180,255,0.4)"/></marker>
+        <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feComposite in="SourceGraphic" in2="b" operator="over"/></filter>
+    </defs>`;
+
+    const cx=w/2, origDevY=12, origBlockY=50, chStartY=130, chEndY=210, cmpBlockY=240, cmpDevY=300;
+    const blockW=280, blockH=55, devW=220, devH=22;
+    const chNames=['REQ','ODATA','RDRSP','WRRSP'];
+    const chColors=['#00d4ff','#00ff88','#ffaa00','#ff6644'];
+    const chDirDown=[true,true,false,false]; // true = Orig→Cmp, false = Cmp→Orig
+
+    // Originator Device
+    svg+=`<rect x="${cx-devW/2}" y="${origDevY}" width="${devW}" height="${devH}" rx="6" fill="#1a1040" stroke="var(--orig-color)" stroke-width="1.2" stroke-dasharray="4,2"/>`;
+    svg+=`<text x="${cx}" y="${origDevY+14}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--orig-color)" font-family="Inter">Originator Device (Application)</text>`;
+
+    // UPLI Originator Block
+    const oAct=sim.active.length>0||sim.pending.length>0;
+    svg+=`<rect x="${cx-blockW/2}" y="${origBlockY}" width="${blockW}" height="${blockH}" rx="10" fill="#0d1530" stroke="var(--orig-color)" stroke-width="${oAct?2:1.2}"/>`;
+    svg+=`<text x="${cx}" y="${origBlockY+14}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--orig-color)" font-family="Inter">UPLI ORIGINATOR</text>`;
+    // Internal state
+    svg+=`<text x="${cx-blockW/2+10}" y="${origBlockY+28}" font-size="7" fill="#94a3b8" font-family="JetBrains Mono">Tags in use: ${sim.orig.tagsInUse.size}/${CFG.maxTags}</text>`;
+    svg+=`<text x="${cx-blockW/2+10}" y="${origBlockY+38}" font-size="7" fill="#94a3b8" font-family="JetBrains Mono">Pending Q: ${sim.orig.pendingCount} | TDM Phase: ${sim.orig.tdmPhase}</text>`;
+    svg+=`<text x="${cx-blockW/2+10}" y="${origBlockY+48}" font-size="7" fill="${oAct?'#00ff88':'#64748b'}" font-family="JetBrains Mono">${sim.orig.lastAction}</text>`;
+
+    // Connection from device to originator
+    svg+=`<line x1="${cx}" y1="${origDevY+devH}" x2="${cx}" y2="${origBlockY}" stroke="var(--orig-color)" stroke-width="1" stroke-dasharray="3,2" opacity="0.4"/>`;
+
+    // 4 Channel Buses
+    const chSpacing=w/(chNames.length+1);
+    chNames.forEach((name,i)=>{
+        const x=chSpacing*(i+1);
+        const chKey=['req','odata','rdrsp','wrrsp'][i];
+        const ch=sim.channels[chKey];
+        const isActive=ch.beat&&ch.beat[['ReqVld','OrigDataVld','RdRspVld','WrRspVld'][i]]===1;
+        const hasCreditRet=ch.creditSignal!==null;
+        const col=chColors[i];
+        const down=chDirDown[i];
+
+        // Main channel line
+        const y1=origBlockY+blockH, y2=cmpBlockY;
+        const lineOpacity=isActive?0.8:0.15;
+        const lineWidth=isActive?2.5:1.2;
+        if(down){
+            svg+=`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${col}" stroke-width="${lineWidth}" opacity="${lineOpacity}" marker-end="url(#ar)"/>`;
+        }else{
+            svg+=`<line x1="${x}" y1="${y2}" x2="${x}" y2="${y1}" stroke="${col}" stroke-width="${lineWidth}" opacity="${lineOpacity}" marker-end="url(#al)"/>`;
+        }
+
+        // Channel label
+        const labelY=(y1+y2)/2;
+        svg+=`<text x="${x+10}" y="${labelY-4}" font-size="8" font-weight="700" fill="${col}" opacity="${isActive?1:0.5}" font-family="JetBrains Mono">${name}</text>`;
+        svg+=`<text x="${x+10}" y="${labelY+6}" font-size="6" fill="${col}" opacity="0.4" font-family="JetBrains Mono">${down?'Orig→Cmp':'Cmp→Orig'}</text>`;
+
+        // Credit return arrow (reverse direction, offset)
+        const crX=x-12;
+        const crActive=hasCreditRet?0.6:0.12;
+        if(down){
+            svg+=`<line x1="${crX}" y1="${y2-5}" x2="${crX}" y2="${y1+5}" stroke="#66bbff" stroke-width="1" opacity="${crActive}" stroke-dasharray="3,2" marker-end="url(#acr)"/>`;
+        }else{
+            svg+=`<line x1="${crX}" y1="${y1+5}" x2="${crX}" y2="${y2-5}" stroke="#66bbff" stroke-width="1" opacity="${crActive}" stroke-dasharray="3,2" marker-end="url(#acr)"/>`;
+        }
+        svg+=`<text x="${crX-3}" y="${labelY+1}" font-size="5" fill="#66bbff" opacity="${crActive+0.1}" font-family="JetBrains Mono" text-anchor="end">Credit↩</text>`;
+
+        // Animated beat dot
+        if(isActive){
+            const beatY=down?(y1+y2)/2:(y1+y2)/2;
+            svg+=`<circle cx="${x}" cy="${beatY}" r="5" fill="${col}" filter="url(#glow)" opacity="0.9"/>`;
+            svg+=`<circle cx="${x}" cy="${beatY}" r="2.5" fill="white" opacity="0.5"/>`;
+            // Beat label
+            const beat=ch.beat;
+            const tag=beat.ReqTag||beat.RdRspTag||beat.WrRspTag||'';
+            svg+=`<text x="${x}" y="${beatY-9}" text-anchor="middle" font-size="6.5" font-weight="700" fill="${col}" font-family="JetBrains Mono">T${tag}</text>`;
+        }
+    });
+
+    // UPLI Completer Block
+    const cAct=sim.cmp.processing!==null;
+    svg+=`<rect x="${cx-blockW/2}" y="${cmpBlockY}" width="${blockW}" height="${blockH}" rx="10" fill="#0d1530" stroke="var(--cmp-color)" stroke-width="${cAct?2:1.2}"/>`;
+    svg+=`<text x="${cx}" y="${cmpBlockY+14}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--cmp-color)" font-family="Inter">UPLI COMPLETER</text>`;
+    svg+=`<text x="${cx-blockW/2+10}" y="${cmpBlockY+28}" font-size="7" fill="#94a3b8" font-family="JetBrains Mono">Processed: ${sim.cmp.processedCount} transactions</text>`;
+    const procTx=sim.active.find(t=>t.state===S.PROCESSING);
+    svg+=`<text x="${cx-blockW/2+10}" y="${cmpBlockY+38}" font-size="7" fill="#94a3b8" font-family="JetBrains Mono">${procTx?`Processing: ${procTx.label} (${procTx.processDelay}cyc left)`:'Idle'}</text>`;
+    svg+=`<text x="${cx-blockW/2+10}" y="${cmpBlockY+48}" font-size="7" fill="${cAct?'#f59e0b':'#64748b'}" font-family="JetBrains Mono">${sim.cmp.lastAction}</text>`;
+
+    // Completer Device (Memory)
+    svg+=`<rect x="${cx-devW/2}" y="${cmpDevY}" width="${devW}" height="${devH}" rx="6" fill="#1a1020" stroke="var(--cmp-color)" stroke-width="1.2" stroke-dasharray="4,2"/>`;
+    svg+=`<text x="${cx}" y="${cmpDevY+14}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--cmp-color)" font-family="Inter">Completer Device (Memory)</text>`;
+
+    // Connection from completer to device
+    svg+=`<line x1="${cx}" y1="${cmpBlockY+blockH}" x2="${cx}" y2="${cmpDevY}" stroke="var(--cmp-color)" stroke-width="1" stroke-dasharray="3,2" opacity="0.4"/>`;
+
+    // Legend
+    svg+=`<text x="10" y="${h-6}" font-size="6" fill="#64748b" font-family="JetBrains Mono">← Solid lines: data/control signals | Dashed lines: credit return signals →</text>`;
+
+    svg+=`</svg>`;container.innerHTML=svg;
+}
+
+// ---- Channel Bus Renderer ----
+function renderChannels(container,channels){
+    const defs=[
+        {key:'req',name:'Request Channel',dir:'Originator → Completer',color:'#00d4ff',
+         signals:['ReqVld','ReqCmd','ReqTag','ReqAddr','ReqLen','ReqNumBeats','ReqPortID','ReqVC','ReqPool','ReqSrcPhysAccID','ReqDstPhysAccID']},
+        {key:'odata',name:'Originator Data Channel',dir:'Originator → Completer',color:'#00ff88',
+         signals:['OrigDataVld','OrigDataOffset','OrigDataLast','OrigDataByteEn','OrigDataPortID','OrigDataVC','OrigDataPool','OrigData']},
+        {key:'rdrsp',name:'Read Response/Data Channel',dir:'Completer → Originator',color:'#ffaa00',
+         signals:['RdRspVld','RdRspTag','RdRspStatus','RdRspOffset','RdRspNumBeats','RdRspLast','RdRspPortID','RdRspVC','RdRspPool','RdRspData']},
+        {key:'wrrsp',name:'Write Response Channel',dir:'Completer → Originator',color:'#ff6644',
+         signals:['WrRspVld','WrRspTag','WrRspStatus','WrRspPortID','WrRspVC','WrRspPool']},
+    ];
+    let html='';
+    defs.forEach(d=>{
+        const ch=channels[d.key],beat=ch.beat,cr=ch.credits;
+        const isActive=beat!==null;
+        const pct=cr.total>0?(cr.available/cr.total)*100:0;
+        const cColor=pct>60?'var(--credit-full)':pct>25?'var(--credit-mid)':'var(--credit-low)';
+        const pendCnt=cr.pending.length;
+
+        html+=`<div class="ch-bus">`;
+        html+=`<div class="ch-bus-header">
+            <span class="ch-dot${isActive?' active':''}" style="color:${d.color};background:${d.color};opacity:${isActive?1:0.25}"></span>
+            <span class="ch-name" style="color:${d.color}">${d.name}</span>
+            <span class="ch-arrow">${d.dir.includes('Originator →')?'→':'←'}</span>
+            <span class="ch-dir">${d.dir}</span>
+        </div>`;
+
+        // Signal bus
+        html+=`<div class="ch-bus-signals">`;
+        d.signals.forEach(sig=>{
+            let val='—';
+            const isOn=isActive&&beat[sig]!==undefined;
+            if(isOn){
+                const v=beat[sig];
+                if(sig.includes('Addr'))val=hex(v);
+                else if(sig==='ReqCmd')val=beat.ReqCmdName+'('+beat.ReqCmdCode+')';
+                else if(sig.includes('Data')&&sig!=='OrigDataOffset'&&sig!=='OrigDataLast'&&sig!=='OrigDataPortID'&&sig!=='OrigDataVC'&&sig!=='OrigDataPool'){
+                    if(v instanceof Uint8Array)val=dataHex(v,3);else val=String(v);
+                }else if(sig.includes('ByteEn')){val='ALL'}
+                else if(sig.includes('Status')){val=v===0?'OKAY':'ERR'}
+                else val=String(v);
+            }
+            html+='<span class="sig'+(isOn?' on':'')+'" style="'+(isOn?'border-color:'+d.color+'33;background:'+d.color+'08':'')+'"><span class="sn">'+sig.replace('Req','').replace('OrigData','').replace('RdRsp','').replace('WrRsp','')+'</span><span class="sv" style="'+(isOn?'color:'+d.color:'')+'">'+val+'</span></span>';
+        });
+        html+=`</div>`;
+
+        // Credit bar
+        html+=`<div class="ch-bus-credits">
+            <span class="cr-bar">
+                <span class="cr-detail">Credits:</span>
+                <span class="cr-track"><span class="cr-fill" style="width:${pct}%;background:${cColor}"></span></span>
+                <span class="cr-val" style="color:${cColor}">${cr.available}/${cr.total}</span>
+                <span class="cr-detail">VC:${cr.vc} Pool:${cr.pool}${pendCnt>0?` Pend:${pendCnt}`:''}</span>
+            </span>
+            <span class="cr-bar">
+                <span class="cr-detail" style="color:${ch.creditSignal?'#66bbff':'var(--text-muted)'}">*CreditVld=${ch.creditSignal?'1':'0'}</span>
+                <span class="cr-detail">InitDone=${cr.initDone?'1':'0'}</span>
+            </span>
+        </div>`;
+        html+=`</div>`;
+    });
+    container.innerHTML=html;
+}
+
+// ---- TX Cards ----
+function renderTxList(container,sim){
+    const all=[...sim.pending,...sim.active,...sim.completed.slice(-8)];
+    if(!all.length){container.innerHTML='<div class="empty-state"><p>No transactions — submit via builder or presets</p></div>';return}
+    container.innerHTML=all.map(tx=>{
+        const isAct=!tx.isComplete&&tx.state!==S.IDLE;const isDone=tx.isComplete;
+        const col=STATE_COLORS[tx.state]||'#64748b';const lat=tx.latency;
+        const tagStr=tx.tag>=0?`T${tx.tag}`:'Q';
+        let timeline=tx.stateLog.length?`<div class="tx-timeline">${tx.stateLog.map(s=>`<div class="tx-timeline-seg" style="background:${STATE_COLORS[s.to]||'#334155'};flex:1" title="${s.to}"></div>`).join('')}</div>`:'';
+        return`<div class="tx-card ${isAct?'tx-active':''} ${isDone?'tx-complete':''}">
+            <div class="tx-card-head"><span class="tx-tag" style="color:${tx.cmd.color}">${tagStr}</span>
+                <span style="color:${tx.cmd.color};font-weight:600;font-size:0.65rem">${tx.cmd.name}</span>
+                <span class="tx-state-badge" style="background:${col}22;color:${col}">${tx.stateLabel}</span>
+            </div>
+            <div class="tx-detail-row"><span>${hex(tx.addr)}</span><span>${tx.lenBytes}B</span><span>${tx.numBeats}beat${tx.numBeats>1?'s':''}</span>
+                ${lat!==null?`<span style="color:var(--status-ok)">Lat:${lat}cyc</span>`:''}</div>
+            ${timeline}</div>`;
+    }).join('');
+}
+
+// ---- Log ----
+let logFilters={all:true,req:true,odata:true,rdrsp:true,wrrsp:true,credit:true,internal:true};
+function addLogEntry(tbody,entry){
+    if(!logFilters.all&&!logFilters[entry.ch])return;
+    const tr=document.createElement('tr');tr.classList.add('fade-in');
+    if(['req','odata','rdrsp','wrrsp'].includes(entry.ch))tr.classList.add('log-beat');
+    const cls={req:'ch-req-c',odata:'ch-odata-c',rdrsp:'ch-rdrsp-c',wrrsp:'ch-wrrsp-c',credit:'ch-credit-c',internal:'ch-sys-c'}[entry.ch]||'ch-sys-c';
+    const label={req:'REQ',odata:'ODATA',rdrsp:'RDRSP',wrrsp:'WRRSP',credit:'CREDIT',internal:'INTERNAL'}[entry.ch]||'SYS';
+    const detHtml=entry.detail?`<br><span class="log-detail">${entry.detail}</span>`:'';
+    tr.innerHTML=`<td class="log-cycle">${entry.cycle}</td><td class="${cls}" style="font-weight:600">${label}</td><td>${entry.msg}${detHtml}</td>`;
+    tbody.appendChild(tr);
+    while(tbody.children.length>400)tbody.removeChild(tbody.firstChild);
+    const sp=tbody.closest('.panel-body');if(sp)sp.scrollTop=sp.scrollHeight;
+}
+
+// ---- Boot ----
+document.addEventListener('DOMContentLoaded',function(){
+    try {
+    var sim=new Simulator();
+    var diagEl=document.getElementById('upli-diagram');
+    var chEl=document.getElementById('channels-body');
+    var logBody=document.getElementById('log-body');
+    var txList=document.getElementById('active-tx-list');
+    var cycleEl=document.getElementById('cycle-display');
+
+    var cmdSel=document.getElementById('tx-command');
+    Object.entries(COMMANDS).forEach(function(entry){var k=entry[0],v=entry[1];var o=document.createElement('option');o.value=k;o.textContent=v.name+' ('+v.mnem+' - '+hex(v.code,2)+')';cmdSel.appendChild(o)});
+    var srcSel=document.getElementById('tx-src'),dstSel=document.getElementById('tx-dst');
+    for(var i=0;i<2;i++){var o1=document.createElement('option');o1.value=i;o1.textContent='AccID '+i;srcSel.appendChild(o1);var o2=document.createElement('option');o2.value=i;o2.textContent='AccID '+i;dstSel.appendChild(o2)}
+    dstSel.value='1';
+
+    var presetsEl=document.getElementById('presets-container');
+    PRESETS.forEach(function(p){
+        var btn=document.createElement('button');btn.className='preset-btn';
+        var s1=document.createElement('span');s1.className='preset-name';s1.textContent=p.name;
+        var s2=document.createElement('span');s2.className='preset-desc';s2.textContent=p.desc;
+        btn.appendChild(s1);btn.appendChild(s2);
+        btn.onclick=function(){
+            if(p.txs)p.txs.forEach(function(t){sim.submit(t)});else sim.submit(p.tx);
+            if(!sim.running){sim.play();document.getElementById('btn-play').textContent='II';document.getElementById('btn-play').classList.add('active')}
+        };presetsEl.appendChild(btn);
+    });
+
+    // Log filters
+    document.querySelectorAll('.log-filter-btn').forEach(function(btn){
+        btn.addEventListener('click',function(){
+            var ch=btn.dataset.ch;
+            if(ch==='all'){var ns=!logFilters.all;Object.keys(logFilters).forEach(function(k){logFilters[k]=ns});
+                document.querySelectorAll('.log-filter-btn').forEach(function(b){b.classList.toggle('active',ns)})}
+            else{logFilters[ch]=!logFilters[ch];btn.classList.toggle('active',logFilters[ch])}
+        });
+    });
+
+    sim.onUpdate=function(){
+        cycleEl.textContent='Cycle: '+sim.cycle;
+        renderUPLIDiagram(diagEl,sim);
+        renderChannels(chEl,sim.channels);
+        renderTxList(txList,sim);
+        document.getElementById('tx-summary').textContent=sim.active.length+' active / '+sim.completed.length+' done';
+    };
+    sim.onLog=function(e){addLogEntry(logBody,e)};
+
+    document.getElementById('btn-play').onclick=function(){
+        if(sim.running){sim.pause();document.getElementById('btn-play').textContent='|>';document.getElementById('btn-play').classList.remove('active')}
+        else{sim.play();document.getElementById('btn-play').textContent='II';document.getElementById('btn-play').classList.add('active')}
+    };
+    document.getElementById('btn-step').onclick=function(){
+        sim.pause();document.getElementById('btn-play').textContent='|>';document.getElementById('btn-play').classList.remove('active');sim.step();
+    };
+    document.getElementById('btn-reset').onclick=function(){
+        sim.reset();document.getElementById('btn-play').textContent='|>';document.getElementById('btn-play').classList.remove('active');
+        logBody.innerHTML='';renderTxList(txList,sim);runCreditInit();
+    };
+    var speedSlider=document.getElementById('speed-slider'),speedLabel=document.getElementById('speed-label');
+    speedSlider.oninput=function(){var s=parseFloat(speedSlider.value);sim.setSpeed(s);speedLabel.textContent=s.toFixed(1)+'x'};
+    document.getElementById('btn-send').onclick=function(){
+        var err=sim.submit({command:cmdSel.value,src:+srcSel.value,dst:+dstSel.value,
+            addr:parseInt(document.getElementById('tx-addr').value,16)||0x100,
+            lenDW:parseInt(document.getElementById('tx-len').value)||16,
+            data:parseInt(document.getElementById('tx-data').value,16)||0xAB});
+        if(err)alert(err);
+    };
+
+    function runCreditInit(){var iv=setInterval(function(){sim.step();if(sim.creditInitDone)clearInterval(iv)},40)}
+    sim.startCreditInit();runCreditInit();
+    // Delay initial render to ensure layout is computed
+    requestAnimationFrame(function(){renderUPLIDiagram(diagEl,sim);renderChannels(chEl,sim.channels)});
+    // ---- Resizable Panels ----
+    (function(){
+        var resH=document.getElementById('resize-h');
+        var resV=document.getElementById('resize-v');
+        var leftCol=document.querySelector('.left-col');
+        var sidebar=document.querySelector('.sidebar');
+        var mainC=document.querySelector('.main-content');
+        var logP=document.querySelector('.log-panel');
+
+        function makeDrag(handle,axis,elA,elB){
+            var startPos,startA,startB;
+            handle.addEventListener('mousedown',function(e){
+                e.preventDefault();
+                handle.classList.add('dragging');
+                document.body.style.cursor=axis==='x'?'col-resize':'row-resize';
+                document.body.style.userSelect='none';
+                if(axis==='x'){
+                    startPos=e.clientX;
+                    startA=elA.getBoundingClientRect().width;
+                    startB=elB.getBoundingClientRect().width;
+                }else{
+                    startPos=e.clientY;
+                    startA=elA.getBoundingClientRect().height;
+                    startB=elB.getBoundingClientRect().height;
+                }
+                function onMove(ev){
+                    var delta=axis==='x'?ev.clientX-startPos:ev.clientY-startPos;
+                    var newA=Math.max(200,startA+delta);
+                    var newB=Math.max(120,startB-delta);
+                    if(axis==='x'){
+                        elA.style.flex='0 0 '+newA+'px';
+                        elB.style.width=newB+'px';
+                    }else{
+                        elA.style.flex='0 0 '+newA+'px';
+                        elB.style.height=newB+'px';elB.style.flex='none';
+                    }
+                }
+                function onUp(){
+                    handle.classList.remove('dragging');
+                    document.body.style.cursor='';
+                    document.body.style.userSelect='';
+                    window.removeEventListener('mousemove',onMove);
+                    window.removeEventListener('mouseup',onUp);
+                }
+                window.addEventListener('mousemove',onMove);
+                window.addEventListener('mouseup',onUp);
+            });
+        }
+        makeDrag(resH,'x',leftCol,sidebar);
+        makeDrag(resV,'y',mainC,logP);
+    })();
+
+    } catch(e) { console.error('BOOT ERROR:', e); document.body.innerHTML='<pre style="color:red;padding:20px">'+e.stack+'</pre>' }
+});
+</script>
+</body>
+</html>
